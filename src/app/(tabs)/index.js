@@ -15,6 +15,57 @@ import { auth, db } from '../../config/firebase';
 import { COLORS } from '../../constants/theme';
 import PrimaryButton from '../../components/PrimaryButton';
 
+const MODULES = [
+  {
+    key: 'network',
+    title: 'Network Analysis',
+    icon: '📶',
+    accent: '#38BDF8',
+    tintBg: 'rgba(56, 189, 248, 0.14)',
+    route: '/(tabs)/network',
+  },
+  {
+    key: 'signal',
+    title: 'Signal Info',
+    icon: '📡',
+    accent: '#22D3EE',
+    tintBg: 'rgba(34, 211, 238, 0.14)',
+    route: '/signal-info',
+  },
+  {
+    key: 'chat',
+    title: 'Chats & Logs',
+    icon: '💬',
+    accent: '#34D399',
+    tintBg: 'rgba(52, 211, 153, 0.14)',
+    route: '/(tabs)/communication',
+  },
+  {
+    key: 'info-sec',
+    title: 'Info Security',
+    icon: '🔐',
+    accent: '#FBBF24',
+    tintBg: 'rgba(251, 191, 36, 0.14)',
+    route: '/info-security',
+  },
+  {
+    key: 'sim-sec',
+    title: 'SIM Security',
+    icon: '🪪',
+    accent: '#A78BFA',
+    tintBg: 'rgba(167, 139, 250, 0.14)',
+    route: '/sim-security',
+  },
+  {
+    key: 'profile',
+    title: 'Account & Profile',
+    icon: '👤',
+    accent: '#F472B6',
+    tintBg: 'rgba(244, 114, 182, 0.14)',
+    route: '/(tabs)/profile',
+  },
+];
+
 export default function HomeDashboard() {
   const [userEmail, setUserEmail] = useState(auth.currentUser?.email || '');
   const [username, setUsername] = useState(auth.currentUser?.displayName || '');
@@ -117,14 +168,16 @@ export default function HomeDashboard() {
         />
       }
     >
-      {/* Header with STA Satellite Icon */}
+      {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerTextWrap}>
           <View style={styles.topPill}>
-            <Text style={styles.topPillText}>STA • LIVE TELEMETRY</Text>
+            <Text style={styles.topPillText}>STA • CONTROL CENTER</Text>
           </View>
           <Text style={styles.title}>Smart Telecom Analyzer</Text>
-          <Text style={styles.subtitle}>{userIdentityLine}</Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {userIdentityLine}
+          </Text>
         </View>
 
         <Pressable
@@ -135,7 +188,7 @@ export default function HomeDashboard() {
         </Pressable>
       </View>
 
-      {/* Stylish Network & Telemetry Card */}
+      {/* Network Telemetry Card */}
       <View style={styles.telemetryCard}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardHeading}>NETWORK TELEMETRY</Text>
@@ -144,11 +197,11 @@ export default function HomeDashboard() {
               styles.liveBadge,
               {
                 backgroundColor: netInfo.isConnected
-                  ? 'rgba(74, 222, 128, 0.14)'
-                  : 'rgba(248, 113, 113, 0.14)',
+                  ? 'rgba(74, 222, 128, 0.16)'
+                  : 'rgba(248, 113, 113, 0.16)',
                 borderColor: netInfo.isConnected
-                  ? 'rgba(74, 222, 128, 0.4)'
-                  : 'rgba(248, 113, 113, 0.4)',
+                  ? 'rgba(74, 222, 128, 0.45)'
+                  : 'rgba(248, 113, 113, 0.45)',
               },
             ]}
           >
@@ -164,7 +217,7 @@ export default function HomeDashboard() {
         </View>
 
         <View style={styles.metricRow}>
-          <Text style={styles.metricLabel}>Connection Status</Text>
+          <Text style={styles.metricLabel}>Connection</Text>
           <Text
             style={[
               styles.metricValue,
@@ -183,71 +236,49 @@ export default function HomeDashboard() {
         </View>
 
         <View style={styles.metricRow}>
-          <Text style={styles.metricLabel}>Local / Device IP</Text>
+          <Text style={styles.metricLabel}>Device IP</Text>
           <Text style={styles.monoValue}>{netInfo.ipAddress}</Text>
         </View>
 
         <View style={[styles.metricRow, styles.lastRow]}>
-          <Text style={styles.metricLabel}>Saved Diagnostic Logs</Text>
+          <Text style={styles.metricLabel}>Saved Logs</Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>{logsCount}</Text>
           </View>
         </View>
       </View>
 
-      {/* Distinct Workspace Modules */}
+      {/* Compact Module Grid: Icon Above + Title Below */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Workspace Modules</Text>
-        <Text style={styles.sectionHint}>Tap to open</Text>
+        <Text style={styles.sectionTitle}>Telecom Control Center</Text>
+        <Text style={styles.sectionHint}>Tap a module</Text>
       </View>
 
-      <Pressable
-        style={[styles.moduleRowCard, { borderLeftColor: '#38BDF8' }]}
-        onPress={() => router.push('/(tabs)/network')}
-      >
-        <View style={styles.indexBadge}>
-          <Text style={styles.indexText}>01</Text>
-        </View>
-        <View style={styles.moduleCopy}>
-          <Text style={styles.moduleTitle}>Network & Speed Analyzer</Text>
-          <Text style={styles.moduleSubtitle}>
-            Live diagnostics, IP/link state, speed test & logs
-          </Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
-
-      <Pressable
-        style={[styles.moduleRowCard, { borderLeftColor: '#34D399' }]}
-        onPress={() => router.push('/(tabs)/communication')}
-      >
-        <View style={styles.indexBadge}>
-          <Text style={styles.indexText}>02</Text>
-        </View>
-        <View style={styles.moduleCopy}>
-          <Text style={styles.moduleTitle}>Communication & Chats</Text>
-          <Text style={styles.moduleSubtitle}>
-            Real-time messaging & active user threads
-          </Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
-
-      <Pressable
-        style={[styles.moduleRowCard, { borderLeftColor: '#A78BFA' }]}
-        onPress={() => router.push('/(tabs)/profile')}
-      >
-        <View style={styles.indexBadge}>
-          <Text style={styles.indexText}>03</Text>
-        </View>
-        <View style={styles.moduleCopy}>
-          <Text style={styles.moduleTitle}>Account & Profile</Text>
-          <Text style={styles.moduleSubtitle}>
-            Identity details, session info & sign out controls
-          </Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
+      <View style={styles.gridWrap}>
+        {MODULES.map((item) => (
+          <Pressable
+            key={item.key}
+            style={({ pressed }) => [
+              styles.compactTile,
+              { borderColor: '#233F66' },
+              pressed && styles.tilePressed,
+            ]}
+            onPress={() => router.push(item.route)}
+          >
+            <View
+              style={[
+                styles.tileIconBox,
+                { backgroundColor: item.tintBg, borderColor: item.accent },
+              ]}
+            >
+              <Text style={styles.tileIcon}>{item.icon}</Text>
+            </View>
+            <Text style={styles.tileTitle} numberOfLines={2}>
+              {item.title}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
 
       <View style={styles.actionBox}>
         <PrimaryButton
@@ -266,9 +297,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background || '#071120',
   },
   content: {
-    padding: 20,
-    paddingTop: 48,
-    paddingBottom: 38,
+    padding: 18,
+    paddingTop: 46,
+    paddingBottom: 34,
   },
   loaderContainer: {
     flex: 1,
@@ -278,15 +309,16 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   loaderText: {
-    color: COLORS.muted || '#94A3B8',
+    color: '#CBD5E1',
     marginTop: 12,
-    fontSize: 13,
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   headerTextWrap: {
     flex: 1,
@@ -294,67 +326,67 @@ const styles = StyleSheet.create({
   },
   topPill: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.35)',
+    borderColor: 'rgba(56, 189, 248, 0.4)',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 999,
     marginBottom: 6,
   },
   topPillText: {
-    color: '#38BDF8',
+    color: '#7DD3FC',
     fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 1.1,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   title: {
-    color: COLORS.white || '#FFFFFF',
-    fontSize: 24,
+    color: '#FFFFFF',
+    fontSize: 22,
     fontWeight: '800',
-    fontStyle: 'italic',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   subtitle: {
-    color: '#94A3B8',
+    color: '#CBD5E1',
     fontSize: 12.5,
-    marginTop: 4,
+    marginTop: 3,
+    fontWeight: '500',
   },
   beaconButton: {
-    width: 54,
-    height: 54,
-    borderRadius: 18,
-    backgroundColor: '#11223A',
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: '#11243E',
     borderWidth: 1.5,
     borderColor: '#38BDF8',
     justifyContent: 'center',
     alignItems: 'center',
   },
   beaconIcon: {
-    fontSize: 26,
+    fontSize: 22,
   },
   telemetryCard: {
-    backgroundColor: '#0F1E34',
-    borderRadius: 20,
-    padding: 18,
+    backgroundColor: '#0E1E35',
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#1E3A5F',
-    marginBottom: 24,
+    borderColor: '#203B60',
+    marginBottom: 20,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-    paddingBottom: 10,
+    marginBottom: 8,
+    paddingBottom: 9,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(148, 163, 184, 0.14)',
+    borderBottomColor: 'rgba(148, 163, 184, 0.16)',
   },
   cardHeading: {
     color: '#7DD3FC',
     fontSize: 11.5,
     fontWeight: '800',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
   },
   liveBadge: {
     paddingHorizontal: 9,
@@ -365,13 +397,13 @@ const styles = StyleSheet.create({
   liveBadgeText: {
     fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   metricRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingVertical: 9,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(148, 163, 184, 0.1)',
   },
@@ -380,47 +412,47 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   metricLabel: {
-    color: '#94A3B8',
-    fontSize: 13.5,
-    fontWeight: '500',
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontWeight: '600',
   },
   metricValue: {
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
   },
   chip: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(56, 189, 248, 0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.35)',
+    borderColor: 'rgba(56, 189, 248, 0.45)',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 8,
   },
   chipText: {
-    color: '#7DD3FC',
-    fontSize: 12,
+    color: '#E0F2FE',
+    fontSize: 11.5,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   monoValue: {
-    color: '#E2E8F0',
-    fontSize: 13,
+    color: '#F8FAFC',
+    fontSize: 12.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   countPill: {
-    minWidth: 32,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#182E4D',
+    minWidth: 30,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#1B3558',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 8,
   },
   countPillText: {
     color: '#FFFFFF',
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '800',
   },
   sectionHeaderRow: {
@@ -431,61 +463,55 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: '#FFFFFF',
-    fontSize: 17,
+    fontSize: 16.5,
     fontWeight: '800',
-    letterSpacing: 0.2,
   },
   sectionHint: {
-    color: '#64748B',
-    fontSize: 12,
-  },
-  moduleRowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0F1E34',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#1E3A5F',
-    borderLeftWidth: 4,
-    paddingVertical: 15,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-  },
-  indexBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#162944',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  indexText: {
-    color: '#38BDF8',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  moduleCopy: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  moduleTitle: {
-    color: '#FFFFFF',
-    fontSize: 15.5,
-    fontWeight: '700',
-    marginBottom: 3,
-  },
-  moduleSubtitle: {
     color: '#94A3B8',
     fontSize: 12,
-    lineHeight: 17,
-  },
-  chevron: {
-    color: '#64748B',
-    fontSize: 22,
     fontWeight: '600',
   },
+  gridWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  compactTile: {
+    width: '48.4%',
+    backgroundColor: '#0F223D',
+    borderRadius: 15,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 102,
+  },
+  tilePressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  tileIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  tileIcon: {
+    fontSize: 20,
+  },
+  tileTitle: {
+    color: '#F8FAFC',
+    fontSize: 13.5,
+    fontWeight: '700',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
   actionBox: {
-    marginTop: 10,
+    marginTop: 18,
   },
 });

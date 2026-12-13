@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  Platform,
   Image
 } from 'react-native';
 import { router } from 'expo-router';
@@ -61,28 +60,26 @@ const SAMPLE_CHATS = [
   }
 ];
 
-const BLUE_THEME = {
-  headerBg: '#08182C',
-  chipBg: '#0B213B',
-  chipBorder: '#1B4965',
-  cardBg: '#0D2644',
-  cardBorder: '#1E527A',
+const DARK_THEME = {
+  bg: '#050C17',
+  headerBg: '#071120',
+  chipBg: '#091729',
+  chipBorder: '#1E3F66',
+  cardBg: '#071426',
+  cardBorder: '#1A385C',
+  accentBorder: '#38BDF8',
   logHighlight: '#5EEAD4',
-  timeText: '#7DD3FC'
+  timeText: '#93C5FD',
+  subText: '#94A3B8',
+  bodyText: '#E2E8F0'
 };
 
 const AVATAR_PALETTES = [
-  { bg: '#0E3A5D', ring: '#38BDF8', text: '#E0F2FE' },
-  { bg: '#0C3B47', ring: '#2DD4BF', text: '#CCFBF1' },
-  { bg: '#1D2F5E', ring: '#818CF8', text: '#E0E7FF' },
-  { bg: '#0A3652', ring: '#60A5FA', text: '#DBEAFE' }
+  { bg: '#0C2E4A', ring: '#38BDF8', text: '#F0F9FF' },
+  { bg: '#0B333B', ring: '#2DD4BF', text: '#F0FDFA' },
+  { bg: '#17274D', ring: '#818CF8', text: '#EEF2FF' },
+  { bg: '#0A2B45', ring: '#60A5FA', text: '#EFF6FF' }
 ];
-
-const STYLISH_FONT = Platform.select({
-  ios: 'Georgia',
-  android: 'serif',
-  default: 'serif'
-});
 
 function getAvatarStyle(seed = '') {
   let sum = 0;
@@ -330,7 +327,7 @@ export default function Communication() {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={COLORS.primary || '#38BDF8'} />
       </View>
     );
   }
@@ -345,7 +342,11 @@ export default function Communication() {
       </View>
 
       <View style={styles.usersSection}>
-        <Text style={styles.sectionTitle}>Available Users</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Available Users</Text>
+          <Text style={styles.sectionCount}>{users.length}</Text>
+        </View>
+
         {users.length === 0 ? (
           <Text style={styles.emptyUsersText}>
             Abhi koi doosra registered user nahi mila. Real chat ke liye ek aur account bana kar test karein.
@@ -368,7 +369,9 @@ export default function Communication() {
                     styles.userChip,
                     pressed && styles.cardPressed
                   ]}
-                  onPress={() => handleStartChat({ ...item, name: liveName, photoURL: livePhoto })}
+                  onPress={() =>
+                    handleStartChat({ ...item, name: liveName, photoURL: livePhoto })
+                  }
                   disabled={openingUid === item.uid}
                 >
                   <View
@@ -400,6 +403,10 @@ export default function Communication() {
         )}
       </View>
 
+      <View style={styles.chatsSectionHeader}>
+        <Text style={styles.sectionTitle}>Recent Chats</Text>
+      </View>
+
       <FlatList
         data={displayChats}
         keyExtractor={(item) => item.id}
@@ -410,7 +417,7 @@ export default function Communication() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            tintColor={COLORS.primary}
+            tintColor={COLORS.primary || '#38BDF8'}
           />
         }
       />
@@ -421,108 +428,130 @@ export default function Communication() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
-    paddingTop: 45
+    backgroundColor: DARK_THEME.bg,
+    paddingTop: 44
   },
   centerContainer: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: DARK_THEME.bg,
     justifyContent: 'center',
     alignItems: 'center'
   },
   header: {
-    backgroundColor: BLUE_THEME.headerBg,
-    paddingHorizontal: 20,
-    paddingBottom: 15,
+    backgroundColor: DARK_THEME.headerBg,
+    paddingHorizontal: 18,
+    paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: BLUE_THEME.cardBorder
+    borderBottomColor: DARK_THEME.cardBorder
   },
   title: {
-    color: COLORS.white,
-    fontSize: 27,
-    fontFamily: STYLISH_FONT,
-    fontWeight: 'bold',
-    letterSpacing: 0.4
+    color: '#F8FAFC',
+    fontSize: 23,
+    fontWeight: '800',
+    letterSpacing: 0.2
   },
   subtitle: {
-    color: BLUE_THEME.timeText,
-    fontSize: 13,
-    fontStyle: 'italic',
-    marginTop: 4
+    color: DARK_THEME.subText,
+    fontSize: 12.5,
+    marginTop: 3
   },
   usersSection: {
     paddingTop: 12,
-    paddingBottom: 4
+    paddingBottom: 6
   },
-  sectionTitle: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontFamily: STYLISH_FONT,
-    fontWeight: 'bold',
-    letterSpacing: 0.3,
-    paddingHorizontal: 20,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
     marginBottom: 8
   },
-  emptyUsersText: {
-    color: COLORS.muted,
+  chatsSectionHeader: {
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    marginBottom: 2
+  },
+  sectionTitle: {
+    color: '#F1F5F9',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.3
+  },
+  sectionCount: {
+    color: DARK_THEME.timeText,
     fontSize: 12,
-    paddingHorizontal: 20,
-    marginBottom: 6
+    fontWeight: '700'
+  },
+  emptyUsersText: {
+    color: DARK_THEME.subText,
+    fontSize: 12,
+    paddingHorizontal: 18,
+    marginBottom: 6,
+    lineHeight: 17
   },
   usersRow: {
     paddingHorizontal: 16,
-    gap: 10
+    gap: 8
   },
   userChip: {
-    backgroundColor: BLUE_THEME.chipBg,
+    backgroundColor: DARK_THEME.chipBg,
     borderWidth: 1,
-    borderColor: BLUE_THEME.chipBorder,
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderColor: DARK_THEME.chipBorder,
+    borderRadius: 13,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     alignItems: 'center',
-    width: 98
+    width: 84
   },
   smallAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 5,
     overflow: 'hidden'
   },
   smallAvatarText: {
-    fontFamily: STYLISH_FONT,
-    fontWeight: 'bold',
-    fontSize: 16
+    fontWeight: '800',
+    fontSize: 14
+  },
+  userChipName: {
+    color: '#F8FAFC',
+    fontSize: 11.5,
+    fontWeight: '700',
+    textAlign: 'center'
   },
   listContent: {
-    padding: 16
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 24
   },
   chatCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: BLUE_THEME.cardBg,
+    backgroundColor: DARK_THEME.cardBg,
     borderWidth: 1,
-    borderColor: BLUE_THEME.cardBorder,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 12
+    borderColor: DARK_THEME.cardBorder,
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    marginBottom: 9
   },
   cardPressed: {
-    opacity: 0.85,
+    opacity: 0.86,
+    borderColor: DARK_THEME.accentBorder,
     transform: [{ scale: 0.99 }]
   },
   avatarWrapper: {
     position: 'relative',
-    marginRight: 14
+    marginRight: 12
   },
   avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
@@ -533,20 +562,19 @@ const styles = StyleSheet.create({
     height: '100%'
   },
   avatarText: {
-    fontFamily: STYLISH_FONT,
-    fontSize: 19,
-    fontWeight: 'bold'
+    fontSize: 16,
+    fontWeight: '800'
   },
   onlineDot: {
     position: 'absolute',
-    bottom: 1,
-    right: 1,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: COLORS.success,
+    bottom: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: COLORS.success || '#4ADE80',
     borderWidth: 2,
-    borderColor: BLUE_THEME.cardBg
+    borderColor: DARK_THEME.cardBg
   },
   chatInfo: {
     flex: 1
@@ -555,21 +583,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 5
+    marginBottom: 3
   },
   name: {
-    color: COLORS.white,
-    fontSize: 16,
-    fontFamily: STYLISH_FONT,
-    fontWeight: 'bold',
-    letterSpacing: 0.2,
+    color: '#F8FAFC',
+    fontSize: 14.5,
+    fontWeight: '700',
     flex: 1,
     marginRight: 8
   },
   time: {
-    color: BLUE_THEME.timeText,
-    fontSize: 12,
-    fontWeight: '500'
+    color: DARK_THEME.timeText,
+    fontSize: 11,
+    fontWeight: '600'
   },
   bottomRow: {
     flexDirection: 'row',
@@ -577,27 +603,27 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   lastMessage: {
-    color: COLORS.text,
-    fontSize: 13,
+    color: DARK_THEME.bodyText,
+    fontSize: 12.5,
     flex: 1,
-    marginRight: 10
+    marginRight: 8
   },
   logPreviewText: {
-    color: BLUE_THEME.logHighlight,
+    color: DARK_THEME.logHighlight,
     fontWeight: '600'
   },
   badge: {
-    backgroundColor: COLORS.primary,
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
+    backgroundColor: COLORS.primary || '#38BDF8',
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 6
   },
   badgeText: {
-    color: COLORS.background,
-    fontSize: 12,
-    fontWeight: 'bold'
+    color: DARK_THEME.bg,
+    fontSize: 11,
+    fontWeight: '800'
   }
 });

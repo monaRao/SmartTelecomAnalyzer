@@ -9,15 +9,11 @@ import {
   Alert
 } from 'react-native';
 import { router } from 'expo-router';
-import { onAuthStateChanged } from 'firebase/auth';
 import * as Network from 'expo-network';
 import NetInfo from '@react-native-community/netinfo';
 import { auth } from '../../config/firebase';
 import { COLORS } from '../../constants/theme';
-import {
-  createNetworkLog,
-  subscribeToUserNetworkLogs
-} from '../../services/networkLogService';
+import { createNetworkLog } from '../../services/networkLogService';
 import {
   measurePingMs,
   measureDownloadSpeedMbps,
@@ -28,13 +24,6 @@ import {
   recordSavedLogUsage,
   getDataUsageSummary
 } from '../../services/dataUsageService';
-
-function formatLogTime(timestamp) {
-  if (!timestamp?.toDate) return 'Just now';
-  return timestamp
-    .toDate()
-    .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
 
 function formatConnectionLabel(state, netInfoState) {
   const type = netInfoState?.type || state?.type || 'unknown';
@@ -49,12 +38,9 @@ function formatConnectionLabel(state, netInfoState) {
 }
 
 export default function NetworkScreen() {
-  const [currentUser, setCurrentUser] = useState(auth.currentUser);
   const [refreshing, setRefreshing] = useState(false);
   const [savingLog, setSavingLog] = useState(false);
   const [testingSpeed, setTestingSpeed] = useState(false);
-  const [logs, setLogs] = useState([]);
-  const [loadingLogs, setLoadingLogs] = useState(true);
   const [usageSummary, setUsageSummary] = useState(() => getDataUsageSummary());
 
   const [speedResult, setSpeedResult] = useState({
@@ -164,52 +150,6 @@ export default function NetworkScreen() {
     };
   }, [loadRealNetworkInfo]);
 
-  useEffect(() => {
-    let unsubscribeLogs = null;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-
-      if (unsubscribeLogs) {
-        unsubscribeLogs();
-        unsubscribeLogs = null;
-      }
-
-      if (!user) {
-        setLogs([]);
-        setLoadingLogs(false);
-        return;
-      }
-
-      setLoadingLogs(true);
-      unsubscribeLogs = subscribeToUserNetworkLogs(
-        user.uid,
-        (items) => {
-          const sorted = [...items].sort((a, b) => {
-            const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-            const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-            return tB - tA;
-          });
-          setLogs(sorted);
-          setLoadingLogs(false);
-        },
-        (error) => {
-          console.log('Network logs subscribe error:', error.code, error.message);
-          setLoadingLogs(false);
-          Alert.alert(
-            'Read Error',
-            `${error?.code || 'firestore-error'}: ${error?.message || 'Logs load nahi ho sakay.'}`
-          );
-        }
-      );
-    });
-
-    return () => {
-      if (unsubscribeLogs) unsubscribeLogs();
-      unsubscribeAuth();
-    };
-  }, []);
-
   async function handleRunSpeedTest() {
     if (testingSpeed) return;
     setTestingSpeed(true);
@@ -249,7 +189,7 @@ export default function NetworkScreen() {
   }
 
   async function handleSaveLog() {
-    const activeUser = auth.currentUser || currentUser;
+    const activeUser = auth.currentUser;
     if (!activeUser) {
       Alert.alert('Login Required', 'Network log save karne ke liye login karein.');
       return;
@@ -273,7 +213,7 @@ export default function NetworkScreen() {
       recordSavedLogUsage();
       setUsageSummary(getDataUsageSummary());
 
-      Alert.alert('Log Saved', 'Real network log Firestore mein save ho gaya.');
+      router.push('/network-logs');
     } catch (error) {
       console.log('Save network log error:', error.code, error.message);
       Alert.alert(
@@ -343,6 +283,13 @@ export default function NetworkScreen() {
               Save Log to Firestore
             </Text>
           )}
+        </Pressable>
+
+        <Pressable
+          style={styles.viewLogsButton}
+          onPress={() => router.push('/network-logs')}
+        >
+          <Text style={styles.viewLogsButtonText}>View Saved Logs</Text>
         </Pressable>
       </View>
 
@@ -456,55 +403,6 @@ export default function NetworkScreen() {
           Tracks speed test transfers & Firestore diagnostic sync in current session.
         </Text>
       </View>
-
-      <Text style={styles.sectionTitle}>SAVED FIRESTORE LOGS</Text>
-
-      {loadingLogs ? (
-        <View style={styles.logsLoader}>
-          <ActivityIndicator color={COLORS.primary} size="small" />
-        </View>
-      ) : logs.length === 0 ? (
-        <View style={styles.emptyLogCard}>
-          <Text style={styles.emptyLogText}>
-            Abhi koi log save nahi hua. Upar "Save Log to Firestore" dabao.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.logsList}>
-          {logs.map((item) => (
-            <View key={item.id} style={styles.logCard}>
-              <View style={styles.logTopRow}>
-                <Text style={styles.logType}>{item.networkType || 'Network'}</Text>
-                <Text style={styles.logTime}>{formatLogTime(item.createdAt)}</Text>
-              </View>
-              <Text style={styles.logMetrics}>
-                Signal: {item.signalDbm ?? '--'} dBm • Latency: {item.latencyMs ?? '--'} ms • {item.status || 'Logged'}
-              </Text>
-              {Boolean(item.note) && (
-                <Text style={styles.logNote}>{item.note}</Text>
-              )}
-            </View>
-          ))}
-        </View>
-      )}
-
-      <View style={styles.actionsRow}>
-        <Pressable
-          style={styles.secondaryCard}
-          onPress={() => router.push('/network/security')}
-        >
-          <Text style={styles.secondaryTitle}>🛡️ Information Security</Text>
-          <Text style={styles.secondaryDesc}>View mobile data protection tips</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.secondaryCard}
-          onPress={() => router.push('/network/sim-security')}
-        >
-          <Text style={styles.secondaryTitle}>📱 SIM Security</Text>
-          <Text style={styles.secondaryDesc}>SIM PIN & anti-swap guidance</Text>
-        </Pressable>
-      </View>
     </ScrollView>
   );
 }
@@ -517,7 +415,7 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: 45,
     paddingHorizontal: 20,
-    paddingBottom: 30
+    paddingBottom: 34
   },
   header: {
     marginBottom: 18
@@ -605,6 +503,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold'
   },
+  viewLogsButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 10
+  },
+  viewLogsButtonText: {
+    color: COLORS.primary,
+    fontSize: 13.5,
+    fontWeight: '700'
+  },
   sectionTitle: {
     color: COLORS.primary,
     fontSize: 14,
@@ -665,79 +577,5 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     fontSize: 11,
     marginTop: 10
-  },
-  logsLoader: {
-    paddingVertical: 16,
-    alignItems: 'center'
-  },
-  emptyLogCard: {
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 16
-  },
-  emptyLogText: {
-    color: COLORS.muted,
-    fontSize: 13
-  },
-  logsList: {
-    gap: 10,
-    marginBottom: 16
-  },
-  logCard: {
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14
-  },
-  logTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4
-  },
-  logType: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: 'bold'
-  },
-  logTime: {
-    color: COLORS.muted,
-    fontSize: 11
-  },
-  logMetrics: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  logNote: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginTop: 4
-  },
-  actionsRow: {
-    marginTop: 4,
-    gap: 10
-  },
-  secondaryCard: {
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 15,
-    marginBottom: 10
-  },
-  secondaryTitle: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: 'bold'
-  },
-  secondaryDesc: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginTop: 4
   }
 });
