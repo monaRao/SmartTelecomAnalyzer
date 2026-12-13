@@ -183,26 +183,46 @@ export async function markMessagesAsSeen(chatId, messages, readerUid) {
   );
 }
 
+async function resolveSenderDisplayName(sender, chatData) {
+  if (sender?.displayName) return sender.displayName;
+  if (chatData?.participantNames?.[sender.uid]) {
+    return chatData.participantNames[sender.uid];
+  }
+  try {
+    const senderSnap = await getDoc(doc(db, 'users', sender.uid));
+    if (senderSnap.exists() && senderSnap.data()?.name) {
+      return senderSnap.data().name;
+    }
+  } catch (_) {}
+  return sender?.email || 'New Message';
+}
+
 async function notifyChatRecipients(chatId, sender, bodyText) {
   try {
     if (!chatId || !sender?.uid) return;
 
-    const chatSnap = await getDoc(doc(db, 'chats', chatId));
-    if (!chatSnap.exists()) return;
+    let chatData = {};
+    let recipientIds = [];
 
-    const chatData = chatSnap.data() || {};
-    const participants = Array.isArray(chatData.participants)
-      ? chatData.participants
-      : [];
-    const recipientIds = participants.filter((uid) => uid && uid !== sender.uid);
+    const chatSnap = await getDoc(doc(db, 'chats', chatId));
+    if (chatSnap.exists()) {
+      chatData = chatSnap.data() || {};
+      if (Array.isArray(chatData.participants)) {
+        recipientIds = chatData.participants.filter(
+          (uid) => uid && uid !== sender.uid
+        );
+      }
+    }
+
+    if (recipientIds.length === 0 && chatId.includes('_')) {
+      recipientIds = chatId
+        .split('_')
+        .filter((uid) => uid && uid !== sender.uid);
+    }
+
     if (recipientIds.length === 0) return;
 
-    const senderName =
-      sender.displayName ||
-      chatData.participantNames?.[sender.uid] ||
-      sender.email ||
-      'New Message';
-
+    const senderName = await resolveSenderDisplayName(sender, chatData);
     const messagesToSend = [];
 
     for (const recipientId of recipientIds) {
@@ -232,7 +252,7 @@ async function notifyChatRecipients(chatId, sender, bodyText) {
 
     if (messagesToSend.length === 0) return;
 
-    await fetch('https://exp.host/--/api/v2/push/send', {
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -241,6 +261,9 @@ async function notifyChatRecipients(chatId, sender, bodyText) {
       },
       body: JSON.stringify(messagesToSend)
     });
+
+    const result = await res.json();
+    console.log('Expo push response:', JSON.stringify(result));
   } catch (err) {
     console.log('Push notify error:', err?.message || err);
   }
