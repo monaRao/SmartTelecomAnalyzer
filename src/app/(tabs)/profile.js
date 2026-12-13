@@ -9,9 +9,11 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   Platform,
-  ActivityIndicator
+  ActivityIndicator,
+  Image
 } from 'react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { onAuthStateChanged, signOut, updateProfile } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import FormInput from '../../components/FormInput';
@@ -23,8 +25,10 @@ export default function Profile() {
   const [user, setUser] = useState(auth.currentUser);
   const [name, setName] = useState(auth.currentUser?.displayName || 'User');
   const [email, setEmail] = useState(auth.currentUser?.email || '');
+  const [photoUrl, setPhotoUrl] = useState('');
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [updatingPhoto, setUpdatingPhoto] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -35,6 +39,7 @@ export default function Profile() {
       setUser(firebaseUser);
 
       if (!firebaseUser) {
+        setPhotoUrl('');
         setLoadingProfile(false);
         return;
       }
@@ -51,11 +56,12 @@ export default function Profile() {
         if (snap.exists()) {
           const data = snap.data();
           setName(data.name || firebaseUser.displayName || 'User');
+          setPhotoUrl(data.photoURL || '');
         } else {
           setName(firebaseUser.displayName || 'User');
+          setPhotoUrl('');
         }
 
-        // Firestore mein hamesha login (Auth) email sync rakho
         await setDoc(
           doc(db, 'users', firebaseUser.uid),
           {
@@ -78,6 +84,103 @@ export default function Profile() {
   function openEditModal() {
     setDraftName(name);
     setModalVisible(true);
+  }
+
+  async function handlePickAndSavePhoto() {
+    const activeUser = auth.currentUser || user;
+    if (!activeUser) {
+      Alert.alert('Not Logged In', 'Please login again to change your photo.');
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Permission Required',
+        'Profile picture select karne ke liye gallery/photos permission allow karein.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.35,
+      base64: true
+    });
+
+    if (result.canceled || !result.assets?.[0]) {
+      return;
+    }
+
+    const asset = result.assets[0];
+    if (!asset.base64) {
+      Alert.alert('Image Error', 'Selected image read nahi ho saki.');
+      return;
+    }
+
+    const mimeType = asset.mimeType || 'image/jpeg';
+    const dataUri = `data:${mimeType};base64,${asset.base64}`;
+
+    // Firestore document size safe rakhne ke liye ~700 KB limit check
+    if (dataUri.length > 700000) {
+      Alert.alert(
+        'Image Too Large',
+        'Thori chhoti image select karein ya crop zoom kam rakhein.'
+      );
+      return;
+    }
+
+    setUpdatingPhoto(true);
+    try {
+      await setDoc(
+        doc(db, 'users', activeUser.uid),
+        {
+          uid: activeUser.uid,
+          name,
+          email: activeUser.email || email,
+          photoURL: dataUri,
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+
+      setPhotoUrl(dataUri);
+      Alert.alert('Updated', 'Profile picture successfully update ho gayi.');
+    } catch (error) {
+      console.log('Update photo error:', error.code, error.message);
+      Alert.alert(
+        'Photo Update Failed',
+        `${error.code || 'error'}: ${error.message}`
+      );
+    } finally {
+      setUpdatingPhoto(false);
+    }
+  }
+
+  async function handleRemovePhoto() {
+    const activeUser = auth.currentUser || user;
+    if (!activeUser || !photoUrl) return;
+
+    setUpdatingPhoto(true);
+    try {
+      await setDoc(
+        doc(db, 'users', activeUser.uid),
+        {
+          photoURL: '',
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+      setPhotoUrl('');
+      Alert.alert('Removed', 'Profile picture remove kar di gayi.');
+    } catch (error) {
+      console.log('Remove photo error:', error.code, error.message);
+      Alert.alert('Error', 'Profile picture remove nahi ho saki.');
+    } finally {
+      setUpdatingPhoto(false);
+    }
   }
 
   async function handleSaveProfile() {
@@ -111,6 +214,7 @@ export default function Profile() {
           uid: activeUser.uid,
           name: trimmedName,
           email: authEmail,
+          photoURL: photoUrl || '',
           updatedAt: serverTimestamp()
         },
         { merge: true }
@@ -152,20 +256,55 @@ export default function Profile() {
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.scrollContainer}
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={styles.title}>My Profile</Text>
 
-      <View style={styles.avatarCircle}>
-        <Text style={styles.avatarText}>
-          {(name || 'U').charAt(0).toUpperCase()}
-        </Text>
+      <Pressable
+        style={styles.avatarCircle}
+        onPress={handlePickAndSavePhoto}
+        disabled={updatingPhoto}
+      >
+        {updatingPhoto ? (
+          <ActivityIndicator size="small" color={COLORS.primary} />
+        ) : photoUrl ? (
+          <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
+        ) : (
+          <Text style={styles.avatarText}>
+            {(name || 'U').charAt(0).toUpperCase()}
+          </Text>
+        )}
+      </Pressable>
+
+      <View style={styles.photoActionsRow}>
+        <Pressable
+          style={styles.photoActionBtn}
+          onPress={handlePickAndSavePhoto}
+          disabled={updatingPhoto}
+        >
+          <Text style={styles.photoActionText}>
+            {photoUrl ? 'Change Photo' : 'Add Photo'}
+          </Text>
+        </Pressable>
+
+        {Boolean(photoUrl) && (
+          <Pressable
+            style={[styles.photoActionBtn, styles.removePhotoBtn]}
+            onPress={handleRemovePhoto}
+            disabled={updatingPhoto}
+          >
+            <Text style={styles.removePhotoText}>Remove</Text>
+          </Pressable>
+        )}
       </View>
 
       <Text style={styles.name}>{name}</Text>
       <Text style={styles.email}>{email || 'No email available'}</Text>
 
       <Pressable style={styles.button} onPress={openEditModal}>
-        <Text style={styles.buttonText}>Edit Profile</Text>
+        <Text style={styles.buttonText}>Edit Name</Text>
       </Pressable>
 
       <Pressable
@@ -228,7 +367,7 @@ export default function Profile() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -240,32 +379,70 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 20
   },
+  scrollContainer: {
+    flexGrow: 1,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20
+  },
   title: {
     color: COLORS.white,
     fontSize: 25,
     fontWeight: 'bold'
   },
   avatarCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 104,
+    height: 104,
+    borderRadius: 52,
     backgroundColor: COLORS.card,
     borderWidth: 2,
     borderColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 30
+    marginTop: 26,
+    overflow: 'hidden'
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%'
   },
   avatarText: {
     color: COLORS.primary,
-    fontSize: 36,
+    fontSize: 38,
     fontWeight: 'bold'
+  },
+  photoActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14
+  },
+  photoActionBtn: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10
+  },
+  photoActionText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  removePhotoBtn: {
+    borderColor: COLORS.danger
+  },
+  removePhotoText: {
+    color: COLORS.danger,
+    fontSize: 13,
+    fontWeight: '600'
   },
   name: {
     color: COLORS.white,
     fontSize: 22,
     fontWeight: 'bold',
-    marginTop: 15
+    marginTop: 16
   },
   email: {
     color: COLORS.muted,
@@ -279,7 +456,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     width: '100%',
     alignItems: 'center',
-    marginTop: 30
+    marginTop: 28
   },
   logout: {
     backgroundColor: COLORS.danger,

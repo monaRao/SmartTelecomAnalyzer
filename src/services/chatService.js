@@ -5,11 +5,14 @@ import {
   getDocs,
   setDoc,
   addDoc,
+  updateDoc,
   query,
   where,
   orderBy,
+  limit,
   onSnapshot,
-  serverTimestamp
+  serverTimestamp,
+  arrayUnion
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
@@ -28,12 +31,47 @@ export async function getOtherUsers(currentUid) {
       list.push({
         uid,
         name: data.name || 'Telecom User',
-        email: data.email || ''
+        email: data.email || '',
+        photoURL: data.photoURL || ''
       });
     }
   });
 
   return list;
+}
+
+export function subscribeToUsersDirectory(onData, onError) {
+  return onSnapshot(
+    collection(db, 'users'),
+    (snapshot) => {
+      const photoMap = {};
+      const nameMap = {};
+      const list = [];
+
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        const uid = data.uid || docSnap.id;
+        if (!uid) return;
+
+        const photoURL = data.photoURL || '';
+        const name = data.name || 'Telecom User';
+        photoMap[uid] = photoURL;
+        nameMap[uid] = name;
+
+        list.push({
+          uid,
+          name,
+          email: data.email || '',
+          photoURL
+        });
+      });
+
+      onData({ photoMap, nameMap, users: list });
+    },
+    (error) => {
+      if (onError) onError(error);
+    }
+  );
 }
 
 export async function getOrCreateDirectChat(currentUser, otherUser) {
@@ -121,6 +159,93 @@ export function subscribeToMessages(chatId, onData, onError) {
   );
 }
 
+export async function markMessagesAsSeen(chatId, messages, readerUid) {
+  if (!chatId || !readerUid || !Array.isArray(messages) || messages.length === 0) {
+    return;
+  }
+
+  const unseenFromPeer = messages.filter(
+    (msg) =>
+      msg.senderId &&
+      msg.senderId !== readerUid &&
+      (!Array.isArray(msg.seenBy) || !msg.seenBy.includes(readerUid))
+  );
+
+  if (unseenFromPeer.length === 0) return;
+
+  await Promise.all(
+    unseenFromPeer.map((msg) =>
+      updateDoc(doc(db, 'chats', chatId, 'messages', msg.id), {
+        seenBy: arrayUnion(readerUid),
+        seenAt: serverTimestamp()
+      })
+    )
+  );
+}
+
+async function notifyChatRecipients(chatId, sender, bodyText) {
+  try {
+    if (!chatId || !sender?.uid) return;
+
+    const chatSnap = await getDoc(doc(db, 'chats', chatId));
+    if (!chatSnap.exists()) return;
+
+    const chatData = chatSnap.data() || {};
+    const participants = Array.isArray(chatData.participants)
+      ? chatData.participants
+      : [];
+    const recipientIds = participants.filter((uid) => uid && uid !== sender.uid);
+    if (recipientIds.length === 0) return;
+
+    const senderName =
+      sender.displayName ||
+      chatData.participantNames?.[sender.uid] ||
+      sender.email ||
+      'New Message';
+
+    const messagesToSend = [];
+
+    for (const recipientId of recipientIds) {
+      const userSnap = await getDoc(doc(db, 'users', recipientId));
+      if (!userSnap.exists()) continue;
+
+      const pushToken = userSnap.data()?.expoPushToken;
+      if (
+        typeof pushToken === 'string' &&
+        (pushToken.startsWith('ExponentPushToken[') ||
+          pushToken.startsWith('ExpoPushToken['))
+      ) {
+        messagesToSend.push({
+          to: pushToken,
+          sound: 'default',
+          channelId: 'chat-messages',
+          title: senderName,
+          body: bodyText,
+          data: {
+            chatId,
+            peerName: senderName,
+            peerUid: sender.uid
+          }
+        });
+      }
+    }
+
+    if (messagesToSend.length === 0) return;
+
+    await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Accept-encoding': 'gzip, deflate',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(messagesToSend)
+    });
+  } catch (err) {
+    console.log('Push notify error:', err?.message || err);
+  }
+}
+
 export async function sendChatMessage(chatId, sender, text) {
   const cleanText = text.trim();
   if (!cleanText || !sender?.uid) return;
@@ -128,9 +253,11 @@ export async function sendChatMessage(chatId, sender, text) {
   const senderName = sender.displayName || sender.email || 'User';
 
   await addDoc(collection(db, 'chats', chatId, 'messages'), {
+    type: 'text',
     senderId: sender.uid,
     senderName,
     text: cleanText,
+    seenBy: [sender.uid],
     createdAt: serverTimestamp()
   });
 
@@ -143,4 +270,101 @@ export async function sendChatMessage(chatId, sender, text) {
     },
     { merge: true }
   );
+
+  await notifyChatRecipients(chatId, sender, cleanText);
+}
+
+export async function getUserNetworkLogs(userId, maxItems = 25) {
+  if (!userId) return [];
+
+  try {
+    const q = query(
+      collection(db, 'networkLogs'),
+      where('userId', '==', userId),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...d.data()
+    }));
+  } catch (err) {
+    const fallbackQ = query(
+      collection(db, 'networkLogs'),
+      where('userId', '==', userId)
+    );
+    const snap = await getDocs(fallbackQ);
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...d.data()
+      }))
+      .sort((a, b) => {
+        const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tB - tA;
+      })
+      .slice(0, maxItems);
+  }
+}
+
+function summarizeNetworkLog(log) {
+  const type = log.networkType || 'Network';
+  const status = log.status || '';
+  const signal =
+    log.signalDbm !== undefined && log.signalDbm !== null
+      ? `${log.signalDbm} dBm`
+      : null;
+  const latency =
+    log.latencyMs !== undefined && log.latencyMs !== null
+      ? `${log.latencyMs} ms`
+      : null;
+
+  const parts = [type, status, signal, latency].filter(Boolean);
+  return `📊 Log: ${parts.join(' • ')}`;
+}
+
+export async function sendNetworkLogMessage(chatId, sender, logItem) {
+  if (!chatId || !sender?.uid || !logItem) return;
+
+  const senderName = sender.displayName || sender.email || 'User';
+  const previewText = summarizeNetworkLog(logItem);
+
+  const sanitizedLog = {
+    id: logItem.id || '',
+    networkType: logItem.networkType || '4G LTE',
+    status: logItem.status || 'Good',
+    signalDbm:
+      logItem.signalDbm !== undefined && logItem.signalDbm !== null
+        ? logItem.signalDbm
+        : 'N/A',
+    latencyMs:
+      logItem.latencyMs !== undefined && logItem.latencyMs !== null
+        ? logItem.latencyMs
+        : 'N/A',
+    note: logItem.note || ''
+  };
+
+  await addDoc(collection(db, 'chats', chatId, 'messages'), {
+    type: 'network_log',
+    senderId: sender.uid,
+    senderName,
+    text: previewText,
+    logData: sanitizedLog,
+    seenBy: [sender.uid],
+    createdAt: serverTimestamp()
+  });
+
+  await setDoc(
+    doc(db, 'chats', chatId),
+    {
+      lastMessage: previewText,
+      lastMessageAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  await notifyChatRecipients(chatId, sender, previewText);
 }

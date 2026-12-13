@@ -3,14 +3,16 @@
     "name": "SmartTelecomAnalyzer",
     "slug": "smart-telecom-analyzer",
     "scheme": "smarttelecomanalyzer",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
-      "package": "com.smarttelecom.analyzer"
+      "package": "com.smarttelecom.analyzer",
+      "versionCode": 2
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-notifications"
     ],
     "extra": {
       "router": {

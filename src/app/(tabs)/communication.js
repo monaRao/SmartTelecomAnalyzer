@@ -7,7 +7,9 @@ import {
   Pressable,
   ActivityIndicator,
   RefreshControl,
-  Alert
+  Alert,
+  Platform,
+  Image
 } from 'react-native';
 import { router } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -16,7 +18,8 @@ import { COLORS } from '../../constants/theme';
 import {
   getOtherUsers,
   getOrCreateDirectChat,
-  subscribeToUserChats
+  subscribeToUserChats,
+  subscribeToUsersDirectory
 } from '../../services/chatService';
 
 const SAMPLE_CHATS = [
@@ -58,6 +61,37 @@ const SAMPLE_CHATS = [
   }
 ];
 
+const BLUE_THEME = {
+  headerBg: '#08182C',
+  chipBg: '#0B213B',
+  chipBorder: '#1B4965',
+  cardBg: '#0D2644',
+  cardBorder: '#1E527A',
+  logHighlight: '#5EEAD4',
+  timeText: '#7DD3FC'
+};
+
+const AVATAR_PALETTES = [
+  { bg: '#0E3A5D', ring: '#38BDF8', text: '#E0F2FE' },
+  { bg: '#0C3B47', ring: '#2DD4BF', text: '#CCFBF1' },
+  { bg: '#1D2F5E', ring: '#818CF8', text: '#E0E7FF' },
+  { bg: '#0A3652', ring: '#60A5FA', text: '#DBEAFE' }
+];
+
+const STYLISH_FONT = Platform.select({
+  ios: 'Georgia',
+  android: 'serif',
+  default: 'serif'
+});
+
+function getAvatarStyle(seed = '') {
+  let sum = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    sum += seed.charCodeAt(i);
+  }
+  return AVATAR_PALETTES[sum % AVATAR_PALETTES.length];
+}
+
 function formatTime(timestamp) {
   if (!timestamp?.toDate) return '';
   const date = timestamp.toDate();
@@ -68,6 +102,8 @@ export default function Communication() {
   const [currentUser, setCurrentUser] = useState(auth.currentUser);
   const [chats, setChats] = useState([]);
   const [users, setUsers] = useState([]);
+  const [userPhotos, setUserPhotos] = useState({});
+  const [userNames, setUserNames] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [openingUid, setOpeningUid] = useState(null);
@@ -84,6 +120,7 @@ export default function Communication() {
 
   useEffect(() => {
     let unsubscribeChats = null;
+    let unsubscribeDirectory = null;
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
@@ -92,15 +129,31 @@ export default function Communication() {
         unsubscribeChats();
         unsubscribeChats = null;
       }
+      if (unsubscribeDirectory) {
+        unsubscribeDirectory();
+        unsubscribeDirectory = null;
+      }
 
       if (!user) {
         setChats([]);
         setUsers([]);
+        setUserPhotos({});
+        setUserNames({});
         setLoading(false);
         return;
       }
 
-      await loadDirectory(user.uid);
+      unsubscribeDirectory = subscribeToUsersDirectory(
+        ({ photoMap, nameMap, users: allUsers }) => {
+          setUserPhotos(photoMap);
+          setUserNames(nameMap);
+          setUsers(allUsers.filter((u) => u.uid !== user.uid));
+        },
+        async (error) => {
+          console.log('Directory subscribe error:', error.code, error.message);
+          await loadDirectory(user.uid);
+        }
+      );
 
       unsubscribeChats = subscribeToUserChats(
         user.uid,
@@ -122,6 +175,7 @@ export default function Communication() {
 
     return () => {
       if (unsubscribeChats) unsubscribeChats();
+      if (unsubscribeDirectory) unsubscribeDirectory();
       unsubscribeAuth();
     };
   }, [loadDirectory]);
@@ -136,14 +190,21 @@ export default function Communication() {
   async function handleStartChat(otherUser) {
     if (!currentUser || openingUid) return;
     setOpeningUid(otherUser.uid);
+    const liveName = userNames[otherUser.uid] || otherUser.name;
+    const livePhoto = userPhotos[otherUser.uid] || otherUser.photoURL || '';
+
     try {
-      const chatId = await getOrCreateDirectChat(currentUser, otherUser);
+      const chatId = await getOrCreateDirectChat(currentUser, {
+        ...otherUser,
+        name: liveName
+      });
       router.push({
         pathname: '/chat/[chatId]',
         params: {
           chatId,
-          peerName: otherUser.name,
-          peerUid: otherUser.uid
+          peerName: liveName,
+          peerUid: otherUser.uid,
+          peerPhoto: livePhoto
         }
       });
     } catch (error) {
@@ -166,14 +227,18 @@ export default function Communication() {
     const otherUid =
       chatItem.participants?.find((id) => id !== currentUser?.uid) || '';
     const peerName =
-      chatItem.participantNames?.[otherUid] || 'Telecom User';
+      userNames[otherUid] ||
+      chatItem.participantNames?.[otherUid] ||
+      'Telecom User';
+    const peerPhoto = userPhotos[otherUid] || '';
 
     router.push({
       pathname: '/chat/[chatId]',
       params: {
         chatId: chatItem.id,
         peerName,
-        peerUid: otherUid
+        peerUid: otherUid,
+        peerPhoto
       }
     });
   }
@@ -187,7 +252,10 @@ export default function Communication() {
       : '';
     const peerName = isDemo
       ? item.name
-      : item.participantNames?.[otherUid] || 'Telecom User';
+      : userNames[otherUid] ||
+        item.participantNames?.[otherUid] ||
+        'Telecom User';
+    const peerPhoto = !isDemo ? userPhotos[otherUid] || '' : '';
     const lastMsg = isDemo
       ? item.lastMessage
       : item.lastMessage || 'No messages yet';
@@ -195,16 +263,36 @@ export default function Communication() {
       ? item.time
       : formatTime(item.lastMessageAt || item.updatedAt);
 
+    const palette = getAvatarStyle(peerName);
+    const isSharedLog =
+      typeof lastMsg === 'string' &&
+      (lastMsg.includes('Log:') || lastMsg.includes('📊'));
+
     return (
       <Pressable
-        style={styles.chatCard}
+        style={({ pressed }) => [
+          styles.chatCard,
+          pressed && styles.cardPressed
+        ]}
         onPress={() => openExistingChat(item)}
       >
         <View style={styles.avatarWrapper}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {peerName.charAt(0).toUpperCase()}
-            </Text>
+          <View
+            style={[
+              styles.avatar,
+              {
+                backgroundColor: palette.bg,
+                borderColor: palette.ring
+              }
+            ]}
+          >
+            {peerPhoto ? (
+              <Image source={{ uri: peerPhoto }} style={styles.avatarImage} />
+            ) : (
+              <Text style={[styles.avatarText, { color: palette.text }]}>
+                {peerName.charAt(0).toUpperCase()}
+              </Text>
+            )}
           </View>
           {item.online && <View style={styles.onlineDot} />}
         </View>
@@ -218,7 +306,13 @@ export default function Communication() {
           </View>
 
           <View style={styles.bottomRow}>
-            <Text style={styles.lastMessage} numberOfLines={1}>
+            <Text
+              style={[
+                styles.lastMessage,
+                isSharedLog && styles.logPreviewText
+              ]}
+              numberOfLines={1}
+            >
               {lastMsg}
             </Text>
 
@@ -263,22 +357,45 @@ export default function Communication() {
             keyExtractor={(item) => item.uid}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.usersRow}
-            renderItem={({ item }) => (
-              <Pressable
-                style={styles.userChip}
-                onPress={() => handleStartChat(item)}
-                disabled={openingUid === item.uid}
-              >
-                <View style={styles.smallAvatar}>
-                  <Text style={styles.smallAvatarText}>
-                    {(item.name || 'U').charAt(0).toUpperCase()}
+            renderItem={({ item }) => {
+              const liveName = userNames[item.uid] || item.name || 'User';
+              const livePhoto = userPhotos[item.uid] || item.photoURL || '';
+              const palette = getAvatarStyle(liveName || item.uid);
+
+              return (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.userChip,
+                    pressed && styles.cardPressed
+                  ]}
+                  onPress={() => handleStartChat({ ...item, name: liveName, photoURL: livePhoto })}
+                  disabled={openingUid === item.uid}
+                >
+                  <View
+                    style={[
+                      styles.smallAvatar,
+                      {
+                        backgroundColor: palette.bg,
+                        borderColor: palette.ring
+                      }
+                    ]}
+                  >
+                    {livePhoto ? (
+                      <Image source={{ uri: livePhoto }} style={styles.avatarImage} />
+                    ) : (
+                      <Text
+                        style={[styles.smallAvatarText, { color: palette.text }]}
+                      >
+                        {liveName.charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                  <Text style={styles.userChipName} numberOfLines={1}>
+                    {liveName}
                   </Text>
-                </View>
-                <Text style={styles.userChipName} numberOfLines={1}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            )}
+                </Pressable>
+              );
+            }}
           />
         )}
       </View>
@@ -314,19 +431,23 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   header: {
+    backgroundColor: BLUE_THEME.headerBg,
     paddingHorizontal: 20,
     paddingBottom: 15,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border
+    borderBottomColor: BLUE_THEME.cardBorder
   },
   title: {
     color: COLORS.white,
-    fontSize: 25,
-    fontWeight: 'bold'
+    fontSize: 27,
+    fontFamily: STYLISH_FONT,
+    fontWeight: 'bold',
+    letterSpacing: 0.4
   },
   subtitle: {
-    color: COLORS.muted,
+    color: BLUE_THEME.timeText,
     fontSize: 13,
+    fontStyle: 'italic',
     marginTop: 4
   },
   usersSection: {
@@ -336,7 +457,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: COLORS.white,
     fontSize: 15,
+    fontFamily: STYLISH_FONT,
     fontWeight: 'bold',
+    letterSpacing: 0.3,
     paddingHorizontal: 20,
     marginBottom: 8
   },
@@ -351,35 +474,29 @@ const styles = StyleSheet.create({
     gap: 10
   },
   userChip: {
-    backgroundColor: COLORS.card,
+    backgroundColor: BLUE_THEME.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
+    borderColor: BLUE_THEME.chipBorder,
+    borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
-    width: 96
+    width: 98
   },
   smallAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.secondary,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6
+    marginBottom: 6,
+    overflow: 'hidden'
   },
   smallAvatarText: {
-    color: COLORS.primary,
+    fontFamily: STYLISH_FONT,
     fontWeight: 'bold',
-    fontSize: 15
-  },
-  userChipName: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: '600'
+    fontSize: 16
   },
   listContent: {
     padding: 16
@@ -387,30 +504,37 @@ const styles = StyleSheet.create({
   chatCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.card,
+    backgroundColor: BLUE_THEME.cardBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 16,
+    borderColor: BLUE_THEME.cardBorder,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 12
+  },
+  cardPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.99 }]
   },
   avatarWrapper: {
     position: 'relative',
     marginRight: 14
   },
   avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: COLORS.secondary,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1.5,
     justifyContent: 'center',
-    alignItems: 'center'
+    alignItems: 'center',
+    overflow: 'hidden'
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%'
   },
   avatarText: {
-    color: COLORS.white,
-    fontSize: 18,
+    fontFamily: STYLISH_FONT,
+    fontSize: 19,
     fontWeight: 'bold'
   },
   onlineDot: {
@@ -422,7 +546,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: COLORS.success,
     borderWidth: 2,
-    borderColor: COLORS.card
+    borderColor: BLUE_THEME.cardBg
   },
   chatInfo: {
     flex: 1
@@ -436,11 +560,16 @@ const styles = StyleSheet.create({
   name: {
     color: COLORS.white,
     fontSize: 16,
-    fontWeight: 'bold'
+    fontFamily: STYLISH_FONT,
+    fontWeight: 'bold',
+    letterSpacing: 0.2,
+    flex: 1,
+    marginRight: 8
   },
   time: {
-    color: COLORS.muted,
-    fontSize: 12
+    color: BLUE_THEME.timeText,
+    fontSize: 12,
+    fontWeight: '500'
   },
   bottomRow: {
     flexDirection: 'row',
@@ -452,6 +581,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flex: 1,
     marginRight: 10
+  },
+  logPreviewText: {
+    color: BLUE_THEME.logHighlight,
+    fontWeight: '600'
   },
   badge: {
     backgroundColor: COLORS.primary,
