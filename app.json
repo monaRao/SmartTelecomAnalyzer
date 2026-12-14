@@ -1,14 +1,19 @@
 {
   "expo": {
-    "name": "SmartTelecomAnalyzer",
+    "name": "Smart Telecom Analyzer",
     "slug": "smart-telecom-analyzer",
     "scheme": "smarttelecomanalyzer",
     "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "com.smarttelecom.analyzer",
-      "versionCode": 2
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#050C17"
+      }
     },
     "plugins": [
       "expo-router",
